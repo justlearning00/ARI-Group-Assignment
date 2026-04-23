@@ -1,152 +1,76 @@
-import math
 import time
+from tictactoe import initial_state, result, winner, terminal, minimax, X, O, EMPTY
 
-X = "X"
-O = "O"
-EMPTY = " "
-
-board = [EMPTY for _ in range(9)]
-
-
-def print_board():
+def print_board(board):
+    """Prints the current board state."""
     for i in range(0, 9, 3):
         print("|", board[i], "|", board[i+1], "|", board[i+2], "|")
 
-
-def player(board):
-    if board.count(X) == board.count(O):
-        return X
-    else:
-        return O
-
-
-def actions(board):
-    moves = []
-    for i in range(9):
-        if board[i] == EMPTY:
-            moves.append(i)
-    return moves
-
-
-def result(board, action):
-    if board[action] != EMPTY:
-        raise Exception("Invalid move")
-    new_board = board[:]
-    new_board[action] = player(board)
-    return new_board
-
-
-def winner(board):
-    combos = [
-        [0,1,2],[3,4,5],[6,7,8],
-        [0,3,6],[1,4,7],[2,5,8],
-        [0,4,8],[2,4,6]
-    ]
-
-    for c in combos:
-        if board[c[0]] == board[c[1]] and board[c[1]] == board[c[2]] and board[c[0]] != EMPTY:
-            return board[c[0]]
-    return None
-
-
-def terminal(board):
-    if winner(board) != None:
-        return True
-    if EMPTY not in board:
-        return True
-    return False
-
-
-def utility(board):
-    if winner(board) == X:
-        return -1
-    elif winner(board) == O:
-        return 1
-    else:
-        return 0
-
-
-def minimax(board):
-    if terminal(board):
-        return None
-
-    if player(board) == O:
-        best = -math.inf
-        move = None
-        for a in actions(board):
-            val = min_value(result(board, a))
-            if val > best:
-                best = val
-                move = a
-        return move
-    else:
-        best = math.inf
-        move = None
-        for a in actions(board):
-            val = max_value(result(board, a))
-            if val < best:
-                best = val
-                move = a
-        return move
-
-
-def max_value(board):
-    if terminal(board):
-        return utility(board)
-    v = -math.inf
-    for a in actions(board):
-        v = max(v, min_value(result(board, a)))
-    return v
-
-
-def min_value(board):
-    if terminal(board):
-        return utility(board)
-    v = math.inf
-    for a in actions(board):
-        v = min(v, max_value(result(board, a)))
-    return v
-
-
-def player_move():
+def player_move(board):
+    """Gets a valid move from the human player (O). Returns tuple (row, col)."""
     while True:
         try:
             move = int(input("Enter move (1-9): ")) - 1
             if move < 0 or move > 8:
-                print("illegal move")
+                print("Invalid move. Enter a number between 1 and 9.")
             elif board[move] != EMPTY:
-                print("Cell occupied")
+                print("That cell is already occupied.")
             else:
-                board[move] = X
-                break
-        except:
-            print("Enter a number")
+                row = move // 3
+                col = move % 3
+                return (row, col)
+        except ValueError:
+            print("Invalid input. Enter a number between 1 and 9.")
 
+def main():
+    """Main game loop. AI is X (unbeatable), Human is O."""
+    board = initial_state()
+    
+    print("=" * 40)
+    print("TIC TAC TOE")
+    print("AI is X (plays first and is unbeatable)")
+    print("You are O")
+    print("Position mapping:")
+    print("1 2 3")
+    print("4 5 6")
+    print("7 8 9")
+    print("=" * 40)
+    
+    print_board(board)
+    
+    while True:
+        # AI turn (X) - goes first
+        print("\nAI is thinking...")
+        time.sleep(1)
+        
+        move = minimax(board)
+        index = move[0] * 3 + move[1]
+        print(f"AI plays: {index + 1}")
+        
+        board = result(board, move)
+        print_board(board)
+        
+        if terminal(board):
+            break
+        
+        # Human turn (O)
+        print("\nYour turn...")
+        move = player_move(board)
+        board = result(board, move)
+        print_board(board)
+        
+        if terminal(board):
+            break
+    
+    print("\n" + "=" * 40)
+    win = winner(board)
+    if win == X:
+        print("AI wins!")
+    elif win == O:
+        print("You win!")
+    else:
+        print("Tie game!")
+    print("=" * 40)
 
-print("Tic Tac Toe - You are X")
-print_board()
-
-while True:
-    player_move()
-    print_board()
-
-    if terminal(board):
-        break
-
-    print("AI's turn...")
-    time.sleep(1)
-
-    m = minimax(board)
-    board[m] = O
-    print_board()
-
-    if terminal(board):
-        break
-
-
-if winner(board) == X:
-    print("Your victory")
-elif winner(board) == O:
-    print("AI victory")
-else:
-    print("tie")
+if __name__ == "__main__":
+    main()

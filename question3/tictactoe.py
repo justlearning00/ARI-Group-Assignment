@@ -1,104 +1,125 @@
 import math
-import time
+import copy
 
-board = [' ' for _ in range(9)]
+X = "X"
+O = "O"
+EMPTY = " "
 
-def print_board():
-    for i in range(0, 9, 3):
-        print(f'| {board[i]} | {board[i+1]} | {board[i+2]} |')
+def initial_state():
+    """Returns the starting board state as a flat list of 9 empty cells."""
+    return [EMPTY for _ in range(9)]
 
-def is_winner(player):
-    win_conditions = [
-        [0,1,2],[3,4,5],[6,7,8],
-        [0,3,6],[1,4,7],[2,5,8],
-        [0,4,8],[2,4,6]
+def player(board):
+    """Returns which player's turn it is (X or O). X goes first."""
+    if board.count(X) == board.count(O):
+        return X
+    else:
+        return O
+
+def actions(board):
+    """
+    Returns a set of all possible actions (row, col) available on the board.
+    Converts flat list index to (row, col) tuple.
+    """
+    possible_actions = set()
+    for i in range(9):
+        if board[i] == EMPTY:
+            row = i // 3
+            col = i % 3
+            possible_actions.add((row, col))
+    return possible_actions
+
+def result(board, action):
+    """
+    Returns a new board state after applying the action.
+    Action is a tuple (row, col).
+    """
+    row, col = action
+    index = row * 3 + col
+    
+    if board[index] != EMPTY:
+        raise Exception("Invalid action")
+    
+    new_board = copy.deepcopy(board)
+    new_board[index] = player(board)
+    return new_board
+
+def winner(board):
+    """Returns the winner of the game (X, O, or None)."""
+    combos = [
+        [0,1,2], [3,4,5], [6,7,8],
+        [0,3,6], [1,4,7], [2,5,8],
+        [0,4,8], [2,4,6]
     ]
+    
+    for combo in combos:
+        if board[combo[0]] == board[combo[1]] == board[combo[2]] and board[combo[0]] != EMPTY:
+            return board[combo[0]]
+    return None
 
-    for condition in win_conditions:
-        if board[condition[0]] == board[condition[1]] == board[condition[2]] == player:
-            return True
+def terminal(board):
+    """Returns True if the game is over, False otherwise."""
+    if winner(board) is not None:
+        return True
+    if EMPTY not in board:
+        return True
+    return False
 
-    return  False
-
-def is_board_full():
-    return ' ' not in board
-
-def minimax(is_maximizing):
-    if is_winner('O'):
+def utility(board):
+    """
+    Returns the utility value of a terminal board.
+    Follows assignment spec: X win = 1, O win = -1, tie = 0.
+    """
+    win = winner(board)
+    if win == X:
         return 1
-    elif is_winner('X'):
+    elif win == O:
         return -1
-    elif is_board_full():
+    else:
         return 0
 
-    if is_maximizing:
-        best_score = -math.inf
-        for i in range(9):
-            if board[i] == ' ':
-                board[i] = 'O'
-                score = minimax(False)
-                board[i] = ' '
-                best_score = max(score, best_score)
-        return best_score
+def minimax(board):
+    """Returns the optimal action (row, col) for the current player."""
+    if terminal(board):
+        return None
+    
+    current_player = player(board)
+    
+    if current_player == X:
+        # X wants to maximize utility
+        best = -math.inf
+        best_action = None
+        for action in actions(board):
+            val = min_value(result(board, action))
+            if val > best:
+                best = val
+                best_action = action
+        return best_action
     else:
-        best_score = math.inf
-        for i in range(9):
-            if board[i] == ' ':
-                board[i] = 'X'
-                score = minimax(True)
-                board[i] = ' '
-                best_score = min(score, best_score)
-        return best_score
+        # O wants to minimize utility
+        best = math.inf
+        best_action = None
+        for action in actions(board):
+            val = max_value(result(board, action))
+            if val < best:
+                best = val
+                best_action = action
+        return best_action
 
-def best_move():
-    best_score = -math.inf
-    move = 0
+def max_value(board):
+    """Returns the maximum utility value for the maximizing player (X)."""
+    if terminal(board):
+        return utility(board)
+    v = -math.inf
+    for action in actions(board):
+        v = max(v, min_value(result(board, action)))
+    return v
 
-    for i in range(9):
-        if board[i] == ' ':
-            board[i] = 'O'
-            score = minimax(False)
-            board[i] = ' '
-            if score > best_score:
-                best_score = score
-                move = i
-    return move
-
-def player_move():
-    while True:
-        move = int(input('Enter move between (1-9):')) - 1
-        if move < 0 or move > 8:
-            print('Invalid move')
-        elif board[move] != ' ':
-            print('Invalid move')
-        else:
-            board[move] = 'X'
-            break
-
-
-print("Welcome to Tic-tac-Toe! You are 'X' and AI is 'O'")
-print_board()
-
-while True:
-    player_move()
-    print_board()
-
-    if is_winner('X'):
-        print('You win!')
-        break
-    elif is_board_full():
-        print("It's a tie!")
-        break
-
-    print("AI is making a move...")
-    time.sleep(5)
-    ai_move = best_move()
-    board[ai_move] = 'O'
-    print_board()
-
-    if is_winner('O'):
-        print('AI wins!')
-        break
-    elif is_board_full():
-        print("It's a tie!")
-        break
+def min_value(board):
+    """Returns the minimum utility value for the minimizing player (O)."""
+    if terminal(board):
+        return utility(board)
+    v = math.inf
+    for action in actions(board):
+        v = min(v, max_value(result(board, action)))
+    return v
