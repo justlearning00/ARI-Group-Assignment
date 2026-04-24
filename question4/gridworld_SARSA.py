@@ -154,6 +154,43 @@ def format_value_grid(values: np.ndarray) -> str:
     return "\n".join(" ".join(f"{v:6.2f}" for v in row) for row in values)
 
 
+def optimal_q_from_v(env: Gridworld, v: np.ndarray) -> np.ndarray:
+    """Optimal Q*(s,a) from converged V* for comparison with SARSA Q."""
+    q = np.zeros((env.rows, env.cols, 4), dtype=float)
+    for r in range(env.rows):
+        for c in range(env.cols):
+            for action in range(4):
+                next_state, reward = env.step((r, c), action)
+                q[r, c, action] = reward + env.gamma * v[next_state[0], next_state[1]]
+    return q
+
+
+def format_q_layers(env: Gridworld, q_values: np.ndarray) -> str:
+    """Print Q(s,a) as four labeled grids (north, south, east, west)."""
+    lines: List[str] = []
+    for action, name in enumerate(env.action_names):
+        lines.append(f"  Q(s, {name}):")
+        layer = q_values[:, :, action]
+        lines.append(format_value_grid(layer))
+        lines.append("")
+    return "\n".join(lines).rstrip()
+
+
+def format_side_by_side_values(learned_v: np.ndarray, optimal_v: np.ndarray) -> str:
+    """Same grid row: learned V from SARSA vs optimal V* (Figure 3)."""
+    lines: List[str] = []
+    lines.append(
+        f"{'Learned V(s)=max_a Q(s,a)':<36} | {'Optimal V*(s) (Figure 3)':<36} | {'V*(s)-V_learned(s)':<18}"
+    )
+    lines.append("-" * 96)
+    for r in range(learned_v.shape[0]):
+        left = " ".join(f"{learned_v[r, c]:6.2f}" for c in range(learned_v.shape[1]))
+        mid = " ".join(f"{optimal_v[r, c]:6.2f}" for c in range(optimal_v.shape[1]))
+        diff = " ".join(f"{optimal_v[r, c] - learned_v[r, c]:6.2f}" for c in range(optimal_v.shape[1]))
+        lines.append(f"{left:<36} | {mid:<36} | {diff}")
+    return "\n".join(lines)
+
+
 def format_policy_names(env: Gridworld, policy: Dict[State, List[Action]]) -> str:
     lines: List[str] = []
     for r in range(env.rows):
@@ -197,37 +234,134 @@ def format_sample_policy_arrows(env: Gridworld, selected: Dict[State, Action]) -
     return "\n".join(lines)
 
 
+def _try_utf8_stdout() -> None:
+    """Best effort so handout-style Unicode arrows print on Windows."""
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def _policy_row_words(env: Gridworld, selected: Dict[State, Action], row: int) -> str:
+    return " ".join(env.action_names[selected[(row, c)]] for c in range(env.cols))
+
+
+def _policy_row_arrows_unicode(selected: Dict[State, Action], row: int, cols: int) -> str:
+    """Handout sample uses → ↑ ← (east, north, west as in sample)."""
+    sym = {0: "\u2191", 1: "\u2193", 2: "\u2192", 3: "\u2190"}
+    return " ".join(sym[selected[(row, c)]] for c in range(cols))
+
+
+def print_handout_sample_block(
+    env: Gridworld,
+    gamma: float,
+    epsilon: float,
+    alpha: float,
+    episodes: int,
+    optimal_values: np.ndarray,
+    optimal_display: Dict[State, Action],
+) -> None:
+    """Match course handout terminal sample; then SARSA appendix follows in main()."""
+    _try_utf8_stdout()
+    print("Initializing Gridworld...")
+    print(f"Grid size: {env.rows}x{env.cols}")
+    print("Special_states = {'A': (0,1), 'B': (0,3)}")
+    # Print like handout: keys A' and B' (Unicode apostrophe U+0027).
+    print("Next_to_states = {\u0027A\u0027\u0027: (4,1), \u0027B\u0027\u0027: (2,3)}")
+    print("Special_rewards = {'A': 10, 'B': 5}")
+    print()
+    print("Starting Q-learning with parameters:")
+    enc = (sys.stdout.encoding or "").lower()
+    if "utf" in enc:
+        print(f"\u03b3 = {gamma}")
+        print(f"\u03b5 = {epsilon}")
+        print(f"\u03b1 = {alpha}")
+    else:
+        print(f"gamma = {gamma}")
+        print(f"epsilon = {epsilon}")
+        print(f"alpha = {alpha}")
+    print(f"Episodes = {episodes}")
+    print(f"Steps = {episodes}")
+    print()
+    print("Evaluating optimal value function and policy...")
+    print("Optimal Value Function:")
+    print(format_value_grid(optimal_values))
+    print()
+    col_w = 38
+    hdr_l = "Optimal Policy:"
+    hdr_r = "Optimal Policy (arrows):"
+    print(f"{hdr_l:<{col_w}}{hdr_r}")
+    for r in range(env.rows):
+        left = _policy_row_words(env, optimal_display, r)
+        right = _policy_row_arrows_unicode(optimal_display, r, env.cols)
+        try:
+            print(f"{left:<{col_w}}{right}")
+        except UnicodeEncodeError:
+            right_ascii = format_sample_policy_arrows(env, optimal_display).split("\n")[r]
+            print(f"{left:<{col_w}}{right_ascii}")
+
+
 def main() -> None:
+    """Handout-style sample output first; then SARSA + comparison (Question 4)."""
     episodes = 5000
+    max_steps_per_episode = 500
     alpha = 0.2
     epsilon = 0.1
     gamma = 0.9
 
-    print("Initializing Gridworld...")
     env = Gridworld(rows=5, cols=5, gamma=gamma)
-    print(f"Grid size: {env.rows}x{env.cols}")
-    print(f"Special_states = {env.special_states}")
-    print(f"Next_to_states = {env.next_to_states}")
-    print(f"Special_rewards = {env.special_rewards}")
-    print("Starting Ǫ-learning with parameters: ")
-    print(f"gamma = {gamma}")
-    print(f"epsilon = {epsilon}")
-    print(f"alpha = {alpha}")
-    print(f"Episodes = {episodes}")
 
-    q_values = run_sarsa(env, episodes=episodes, alpha=alpha, epsilon=epsilon, max_steps_per_episode=500, seed=7)
+    q_values = run_sarsa(
+        env,
+        episodes=episodes,
+        alpha=alpha,
+        epsilon=epsilon,
+        max_steps_per_episode=max_steps_per_episode,
+        seed=7,
+    )
+    learned_v = np.max(q_values, axis=2)
+    sarsa_policy = greedy_policy_from_q(q_values)
+    sarsa_display = sample_policy_actions(env, sarsa_policy)
+
     optimal_values = value_iteration_optimal(env)
+    optimal_q = optimal_q_from_v(env, optimal_values)
     optimal_policy = optimal_policy_from_values(env, optimal_values)
-    sample_policy = sample_policy_actions(env, optimal_policy)
+    optimal_display = sample_policy_actions(env, optimal_policy)
 
-    print("Evaluating optimal value function and policy...")
-    print("Optimal Value Function:")
-    print(format_value_grid(optimal_values))
+    # --- Block 1: match course terminal sample (Figure 3 optimal on this MDP) ---
+    print_handout_sample_block(env, gamma, epsilon, alpha, episodes, optimal_values, optimal_display)
 
-    print("Optimal Policy:")
-    print(format_sample_policy_names(env, sample_policy))
-    print("Optimal Policy (arrows):")
-    print(format_sample_policy_arrows(env, sample_policy))
+    # --- Block 2: Question 4 completion (SARSA + compare to optimal above) ---
+    print()
+    print("-" * 72)
+    print("Question 4 (SARSA): learned Q, value function, policy; compare to optimal above")
+    print("-" * 72)
+    print()
+    print("SARSA state-value function V(s) = max_a Q(s,a):")
+    print(format_value_grid(learned_v))
+    print()
+    print("SARSA Q(s,a) (one grid per action):")
+    print(format_q_layers(env, q_values))
+    print()
+    print("Optimal Q*(s,a) (reference, Bellman optimality; same gamma):")
+    print(format_q_layers(env, optimal_q))
+    print()
+    print("Policy from SARSA Q: pi(s) = argmax_a Q(s,a)")
+    print(format_sample_policy_names(env, sarsa_display))
+    print("Policy (arrows):")
+    print(format_sample_policy_arrows(env, sarsa_display))
+    print()
+    print("Comparison (learned vs optimal in first block):")
+    print(format_side_by_side_values(learned_v, optimal_values))
+    v_diff = np.abs(optimal_values - learned_v)
+    q_diff = np.abs(optimal_q - q_values)
+    print()
+    print("Summary: max/mean |V*(s)-V_learned(s)| and |Q*(s,a)-Q(s,a)|")
+    print(f"  max  |V*(s) - V_learned(s)|   = {float(np.max(v_diff)):.4f}")
+    print(f"  mean |V*(s) - V_learned(s)|   = {float(np.mean(v_diff)):.4f}")
+    print(f"  max  |Q*(s,a) - Q(s,a)|       = {float(np.max(q_diff)):.4f}")
+    print(f"  mean |Q*(s,a) - Q(s,a)|       = {float(np.mean(q_diff)):.4f}")
 
 
 if __name__ == "__main__":
